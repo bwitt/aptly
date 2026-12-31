@@ -63,12 +63,14 @@ func (s *GPGSuite) TestParseGPGOutputEmpty(c *C) {
 	c.Check(keys, HasLen, 0)
 }
 
-// TestParseGPGOutputSingleKeyMinimal tests parsing a single key with minimal fields
+// TestParseGPGOutputSingleKeyMinimal tests parsing a single key with minimal fields and a subkey
 func (s *GPGSuite) TestParseGPGOutputSingleKeyMinimal(c *C) {
 	// Minimal valid GPG output with one key
 	output := `pub:u:4096:1:8B48AD6246925553:1611864000:1643400000:uidhash:::scESC:::::::23::0:
 uid:u::::1611864000::1234567890::John Doe <john@example.com>::::::::::0:
-fpr:::::::::D8E8F5A516E7A2C4F3E4B5A6C7D8E9F0:`
+fpr:::::::::D8E8F5A516E7A2C4F3E4B5A6C7D8E9F0:
+sub:u:4096:1:B8F25A8A73EACF41:1611864000::::::s:::::23:
+fpr:::::::::7BA040A510E4E66ED3743EC1B8F25A8A73EACF41:`
 
 	keys := parseGPGOutput(output)
 	c.Check(keys, HasLen, 1)

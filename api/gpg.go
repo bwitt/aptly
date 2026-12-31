@@ -318,8 +318,8 @@ func parseGPGOutput(output string) []gpgKeyInfo {
 			}
 		}
 
-		// fpr: fingerprint record
-		if recordType == "fpr" && currentKey != nil {
+		// fpr: fingerprint record, the first one after pub is the primary key, later ones are subkeys
+		if recordType == "fpr" && currentKey != nil && currentKey.Fingerprint == "" {
 			// Format: fpr:::::::::fingerprint:
 			if len(parts) >= 10 {
 				fingerprint := parts[9]
