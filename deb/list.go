@@ -147,7 +147,13 @@ func (l *PackageList) Add(p *Package) error {
 
 	if l.indexed {
 		for _, provides := range p.ProvidedPackages() {
-			l.providesIndex[provides] = append(l.providesIndex[provides], p)
+			providers := l.providesIndex[provides]
+			// insert p keeping providers in package index order
+			i := sort.Search(len(providers), func(j int) bool { return l.lessPackages(p, providers[j]) })
+			providers = append(providers, nil)
+			copy(providers[i+1:], providers[i:])
+			providers[i] = p
+			l.providesIndex[provides] = providers
 		}
 
 		i := sort.Search(len(l.packagesIndex), func(j int) bool { return l.lessPackages(p, l.packagesIndex[j]) })
@@ -289,11 +295,13 @@ func (l *PackageList) Remove(p *Package) {
 	delete(l.packages, l.keyFunc(p))
 	if l.indexed {
 		for _, provides := range p.ProvidedPackages() {
-			for i, pkg := range l.providesIndex[provides] {
+			providers := l.providesIndex[provides]
+			for i, pkg := range providers {
 				if pkg.Equals(p) {
-					// remove l.ProvidesIndex[provides][i] w/o preserving order
-					l.providesIndex[provides][len(l.providesIndex[provides])-1], l.providesIndex[provides][i], l.providesIndex[provides] =
-						nil, l.providesIndex[provides][len(l.providesIndex[provides])-1], l.providesIndex[provides][:len(l.providesIndex[provides])-1]
+					// remove providers[i] preserving order
+					copy(providers[i:], providers[i+1:])
+					providers[len(providers)-1] = nil
+					l.providesIndex[provides] = providers[:len(providers)-1]
 					break
 				}
 			}
@@ -520,6 +528,11 @@ func (l *PackageList) PrepareIndex() {
 	}
 
 	sort.Sort(l)
+
+	// providers were collected in map order, sort them so dependency resolution is deterministic
+	for _, providers := range l.providesIndex {
+		sort.Slice(providers, func(i, j int) bool { return l.lessPackages(providers[i], providers[j]) })
+	}
 
 	l.indexed = true
 }

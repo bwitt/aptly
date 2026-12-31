@@ -375,6 +375,39 @@ func (s *PackageListSuite) TestSearch(c *C) {
 	c.Check(s.il2.Search(Dependency{Pkg: "python3-cffi-backend-api-max", Relation: VersionEqual, Version: "10498"}, false, true), DeepEquals, []*Package{python3CFFIBackendNewer})
 }
 
+func (s *PackageListSuite) TestSearchProvidersOrdered(c *C) {
+	providers := []*Package{}
+	for _, name := range []string{"provider-f", "provider-e", "provider-d", "provider-c", "provider-b", "provider-a"} {
+		providers = append(providers, &Package{Name: name, Version: "1.0", Architecture: "amd64", Provides: []string{"virtual"}, deps: &PackageDependencies{}})
+	}
+	sorted := []*Package{providers[5], providers[4], providers[3], providers[2], providers[1], providers[0]}
+	dep := Dependency{Pkg: "virtual", Architecture: "amd64"}
+
+	// providers are collected from a map, repeat to catch random order
+	for i := 0; i < 10; i++ {
+		list := NewPackageList()
+		for _, p := range providers {
+			c.Assert(list.Add(p), IsNil)
+		}
+		list.PrepareIndex()
+
+		c.Check(list.Search(dep, true, true), DeepEquals, sorted)
+		c.Check(list.Search(dep, false, true), DeepEquals, sorted[:1])
+	}
+
+	list := NewPackageList()
+	for _, p := range providers[:4] {
+		c.Assert(list.Add(p), IsNil)
+	}
+	list.PrepareIndex()
+	c.Assert(list.Add(providers[4]), IsNil)
+	c.Assert(list.Add(providers[5]), IsNil)
+	c.Check(list.Search(dep, true, true), DeepEquals, sorted)
+
+	list.Remove(providers[3])
+	c.Check(list.Search(dep, true, true), DeepEquals, []*Package{sorted[0], sorted[1], sorted[3], sorted[4], sorted[5]})
+}
+
 func (s *PackageListSuite) TestFilter(c *C) {
 	c.Check(func() {
 		_, _ = s.list.Filter(FilterOptions{
