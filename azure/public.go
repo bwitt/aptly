@@ -80,14 +80,14 @@ func (storage *PublishedStorage) PutFile(path string, sourceFilename string) err
 
 // RemoveDirs removes directory structure under public path
 func (storage *PublishedStorage) RemoveDirs(path string, _ aptly.Progress) error {
-	path = storage.az.blobPath(path)
+	// Filelist already applies the prefix
 	filelist, err := storage.Filelist(path)
 	if err != nil {
 		return err
 	}
 
 	for _, filename := range filelist {
-		blob := filepath.Join(path, filename)
+		blob := storage.az.blobPath(filepath.Join(path, filename))
 		_, err := storage.az.client.DeleteBlob(context.Background(), storage.az.container, blob, nil)
 		if err != nil {
 			return fmt.Errorf("error deleting path %s from %s: %s", filename, storage, err)
@@ -167,7 +167,7 @@ func (storage *PublishedStorage) LinkFromPool(publishedPrefix, publishedRelPath,
 	}
 	defer func() { _ = source.Close() }()
 
-	err = storage.az.putFile(relFilePath, source, sourceMD5)
+	err = storage.az.putFile(prefixRelFilePath, source, sourceMD5)
 	if err == nil {
 		storage.pathCacheMutex.Lock()
 		pathCache[relFilePath] = sourceMD5
@@ -192,7 +192,7 @@ func (storage *PublishedStorage) internalCopyOrMoveBlob(src, dst string, metadat
 
 	serviceClient := storage.az.client.ServiceClient()
 	containerClient := serviceClient.NewContainerClient(storage.az.container)
-	srcBlobClient := containerClient.NewBlobClient(src)
+	srcBlobClient := containerClient.NewBlobClient(storage.az.blobPath(src))
 	blobLeaseClient, err := lease.NewBlobClient(srcBlobClient, &lease.BlobClientOptions{LeaseID: to.Ptr(leaseID)})
 	if err != nil {
 		return fmt.Errorf("error acquiring lease on source blob %s", src)
@@ -207,7 +207,7 @@ func (storage *PublishedStorage) internalCopyOrMoveBlob(src, dst string, metadat
 		_, _ = blobLeaseClient.ReleaseLease(context.Background(), nil)
 	}()
 
-	dstBlobClient := containerClient.NewBlobClient(dst)
+	dstBlobClient := containerClient.NewBlobClient(storage.az.blobPath(dst))
 	copyResp, err := dstBlobClient.StartCopyFromURL(context.Background(), srcBlobClient.URL(), &blob.StartCopyFromURLOptions{
 		Metadata: metadata,
 	})
@@ -220,7 +220,7 @@ func (storage *PublishedStorage) internalCopyOrMoveBlob(src, dst string, metadat
 	for {
 		if copyStatus == blob.CopyStatusTypeSuccess {
 			if move {
-				_, err := storage.az.client.DeleteBlob(context.Background(), storage.az.container, src, &blob.DeleteOptions{
+				_, err := storage.az.client.DeleteBlob(context.Background(), storage.az.container, storage.az.blobPath(src), &blob.DeleteOptions{
 					AccessConditions: &blob.AccessConditions{
 						LeaseAccessConditions: &blob.LeaseAccessConditions{
 							LeaseID: &leaseID,
@@ -269,7 +269,7 @@ func (storage *PublishedStorage) HardLink(src string, dst string) error {
 func (storage *PublishedStorage) FileExists(path string) (bool, error) {
 	serviceClient := storage.az.client.ServiceClient()
 	containerClient := serviceClient.NewContainerClient(storage.az.container)
-	blobClient := containerClient.NewBlobClient(path)
+	blobClient := containerClient.NewBlobClient(storage.az.blobPath(path))
 	_, err := blobClient.GetProperties(context.Background(), nil)
 	if err != nil {
 		if isBlobNotFound(err) {
@@ -285,7 +285,7 @@ func (storage *PublishedStorage) FileExists(path string) (bool, error) {
 func (storage *PublishedStorage) ReadLink(path string) (string, error) {
 	serviceClient := storage.az.client.ServiceClient()
 	containerClient := serviceClient.NewContainerClient(storage.az.container)
-	blobClient := containerClient.NewBlobClient(path)
+	blobClient := containerClient.NewBlobClient(storage.az.blobPath(path))
 	props, err := blobClient.GetProperties(context.Background(), nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to get blob properties: %v", err)

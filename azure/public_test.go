@@ -229,12 +229,15 @@ func (s *PublishedStorageSuite) TestRemovePlus(c *C) {
 }
 
 func (s *PublishedStorageSuite) TestRemoveDirs(c *C) {
-	paths := []string{"a", "b", "c", "testa", "test/a", "test/b", "lala/a", "lala/b", "lala/c"}
+	paths := []string{"a", "b", "c", "testa", "test/a", "test/b", "lala/a", "lala/b", "lala/c", "lala/test/a"}
 	for _, path := range paths {
 		s.PutFile(c, path, []byte("test"))
 	}
 
 	err := s.storage.RemoveDirs("test", nil)
+	c.Check(err, IsNil)
+
+	err = s.prefixedStorage.RemoveDirs("test", nil)
 	c.Check(err, IsNil)
 
 	list, err := s.storage.Filelist("")
@@ -272,6 +275,16 @@ func (s *PublishedStorageSuite) TestRenameFile(c *C) {
 	exists, err := s.storage.FileExists("source.txt")
 	c.Check(err, IsNil)
 	c.Check(exists, Equals, false)
+
+	// for prefixed storage
+	err = s.prefixedStorage.PutFile("source.txt", filepath.Join(dir, "a"))
+	c.Check(err, IsNil)
+
+	err = s.prefixedStorage.RenameFile("source.txt", "dest.txt")
+	c.Check(err, IsNil)
+
+	c.Check(s.GetFile(c, "lala/dest.txt"), DeepEquals, []byte("Welcome to Azure!"))
+	s.AssertNoFile(c, "lala/source.txt")
 }
 
 func (s *PublishedStorageSuite) TestLinkFromPool(c *C) {
@@ -345,6 +358,12 @@ func (s *PublishedStorageSuite) TestLinkFromPool(c *C) {
 	c.Check(err, IsNil)
 
 	c.Check(s.GetFile(c, "dists/jessie/non-free/installer-i386/current/images/netboot/boot.img.gz"), DeepEquals, []byte("Contents"))
+
+	// link from pool with publish prefix
+	err = s.storage.LinkFromPool("ppa", filepath.Join("pool", "main", "m/mars-invaders"), "mars-invaders_1.03.deb", pool, src1, cksum1, false)
+	c.Check(err, IsNil)
+
+	c.Check(s.GetFile(c, "ppa/pool/main/m/mars-invaders/mars-invaders_1.03.deb"), DeepEquals, []byte("Contents"))
 }
 
 func (s *PublishedStorageSuite) TestSymLink(c *C) {
@@ -358,7 +377,16 @@ func (s *PublishedStorageSuite) TestSymLink(c *C) {
 	c.Check(err, IsNil)
 	c.Check(link, Equals, "a/b")
 
-	c.Skip("copy not available in azure test")
+	// for prefixed storage
+	s.PutFile(c, "lala/c/d", []byte("test"))
+
+	err = s.prefixedStorage.SymLink("c/d", "c/d.link")
+	c.Check(err, IsNil)
+
+	link, err = s.prefixedStorage.ReadLink("c/d.link")
+	c.Check(err, IsNil)
+	c.Check(link, Equals, "c/d")
+	c.Check(s.GetFile(c, "lala/c/d.link"), DeepEquals, []byte("test"))
 }
 
 // Acquire-By-Hash copies the same index once per hash algorithm
@@ -385,4 +413,11 @@ func (s *PublishedStorageSuite) TestFileExists(c *C) {
 	exists, _ = s.storage.FileExists("a/b.invalid")
 	c.Check(err, IsNil)
 	c.Check(exists, Equals, false)
+
+	// for prefixed storage
+	s.PutFile(c, "lala/c/d", []byte("test"))
+
+	exists, err = s.prefixedStorage.FileExists("c/d")
+	c.Check(err, IsNil)
+	c.Check(exists, Equals, true)
 }
