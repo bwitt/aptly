@@ -214,7 +214,8 @@ func (storage *asyncRemoveBatchPublishedStorage) trashDir() string {
 func (storage *asyncRemoveBatchPublishedStorage) stageAsyncRemove(path, fullPath string) error {
 	trashDir := storage.trashDir()
 	if err := os.MkdirAll(trashDir, 0777); err != nil {
-		return err
+		// the trash is next to the public root, whose parent may not be writable: remove in place
+		return removeAllFast(fullPath)
 	}
 
 	sequence := atomic.AddUint64(&asyncRemoveSequence, 1)
@@ -223,7 +224,8 @@ func (storage *asyncRemoveBatchPublishedStorage) stageAsyncRemove(path, fullPath
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return err
+		// e.g. EXDEV when the public root is a mount point: remove in place
+		return removeAllFast(fullPath)
 	}
 
 	storage.mu.Lock()

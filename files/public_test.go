@@ -3,12 +3,14 @@ package files
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/aptly-dev/aptly/aptly"
@@ -406,7 +408,7 @@ func (s *PublishedStorageSuite) TestAsyncRemoveBatchFallsBackToSynchronousFileRe
 	c.Assert(os.IsNotExist(err), Equals, true)
 }
 
-func (s *PublishedStorageSuite) TestRemoveDirsRollsBackAndReturnsStageError(c *C) {
+func (s *PublishedStorageSuite) TestRemoveDirsRemovesInPlaceWhenTrashUnavailable(c *C) {
 	oldAsyncRemove, hadAsyncRemove := os.LookupEnv("APTLY_ASYNC_REMOVE")
 	c.Assert(os.Unsetenv("APTLY_ASYNC_REMOVE"), IsNil)
 	defer func() {
@@ -424,7 +426,9 @@ func (s *PublishedStorageSuite) TestRemoveDirsRollsBackAndReturnsStageError(c *C
 	c.Assert(os.WriteFile(filepath.Join(filepath.Dir(root), ".aptly-trash"), []byte("x"), 0644), IsNil)
 
 	err := storage.RemoveDirs("ppa/dists/", nil)
-	c.Assert(err, NotNil)
+	c.Assert(err, IsNil)
+	_, err = os.Stat(filepath.Join(root, "ppa/dists"))
+	c.Assert(os.IsNotExist(err), Equals, true)
 }
 
 func (s *PublishedStorageSuite) TestRemoveDirsUsesSynchronousRemoveWhenFastRemoveDisabled(c *C) {
@@ -476,7 +480,7 @@ func (s *PublishedStorageSuite) TestAsyncRemoveBatchRollbackReturnsMkdirError(c 
 	c.Assert(err, NotNil)
 }
 
-func (s *PublishedStorageSuite) TestAsyncRemoveBatchReportsTrashCreateError(c *C) {
+func (s *PublishedStorageSuite) TestAsyncRemoveBatchRemovesInPlaceWhenTrashUnavailable(c *C) {
 	oldAsyncRemove, hadAsyncRemove := os.LookupEnv("APTLY_ASYNC_REMOVE")
 	c.Assert(os.Unsetenv("APTLY_ASYNC_REMOVE"), IsNil)
 	defer func() {
@@ -495,7 +499,36 @@ func (s *PublishedStorageSuite) TestAsyncRemoveBatchReportsTrashCreateError(c *C
 	c.Assert(os.WriteFile(filepath.Join(filepath.Dir(root), ".aptly-trash"), []byte("x"), 0644), IsNil)
 	batch := storage.BeginAsyncRemoveBatch().(*asyncRemoveBatchPublishedStorage)
 	err := batch.RemoveDirs("ppa/dists/", nil)
-	c.Assert(err, NotNil)
+	c.Assert(err, IsNil)
+	c.Check(len(batch.entries), Equals, 0)
+	_, err = os.Stat(filepath.Join(root, "ppa/dists"))
+	c.Assert(os.IsNotExist(err), Equals, true)
+}
+
+func (s *PublishedStorageSuite) TestAsyncRemoveBatchRemovesInPlaceWhenRenameFails(c *C) {
+	oldAsyncRemove, hadAsyncRemove := os.LookupEnv("APTLY_ASYNC_REMOVE")
+	c.Assert(os.Unsetenv("APTLY_ASYNC_REMOVE"), IsNil)
+	defer func() {
+		if hadAsyncRemove {
+			_ = os.Setenv("APTLY_ASYNC_REMOVE", oldAsyncRemove)
+		} else {
+			_ = os.Unsetenv("APTLY_ASYNC_REMOVE")
+		}
+	}()
+
+	c.Assert(s.storage.MkDir("ppa/dists/squeeze/"), IsNil)
+	c.Assert(s.storage.PutFile("ppa/dists/squeeze/Release", "/dev/null"), IsNil)
+
+	// occupy the trash target, so the rename fails like it does across filesystems (EXDEV)
+	batch := s.storage.BeginAsyncRemoveBatch().(*asyncRemoveBatchPublishedStorage)
+	target := filepath.Join(batch.trashDir(), fmt.Sprintf("%d-%s", atomic.LoadUint64(&asyncRemoveSequence)+1, trashName("ppa/dists/")))
+	c.Assert(os.MkdirAll(filepath.Join(target, "occupied"), 0777), IsNil)
+
+	err := batch.RemoveDirs("ppa/dists/", nil)
+	c.Assert(err, IsNil)
+	c.Check(len(batch.entries), Equals, 0)
+	_, err = os.Stat(filepath.Join(s.storage.rootPath, "ppa/dists"))
+	c.Assert(os.IsNotExist(err), Equals, true)
 }
 
 func (s *PublishedStorageSuite) TestTrashNameDefaultsEmptyPath(c *C) {
