@@ -1,12 +1,26 @@
 package cmd
 
 import (
+	"sort"
 	"strings"
 
+	"github.com/aptly-dev/aptly/deb"
 	"github.com/aptly-dev/aptly/pgp"
+	"github.com/aptly-dev/aptly/utils"
 	"github.com/smira/commander"
 	"github.com/smira/flag"
 )
+
+// updateArchitectures changes the architectures of a published repository if -architectures is given
+func updateArchitectures(published *deb.PublishedRepo) {
+	if context.GlobalFlags().Lookup("architectures").Value.String() == "" {
+		return
+	}
+
+	architectures := append([]string(nil), context.ArchitecturesList()...)
+	sort.Strings(architectures)
+	published.Architectures = utils.StrSliceDeduplicate(architectures)
+}
 
 func getSigner(flags *flag.FlagSet) (pgp.Signer, error) {
 	if LookupOption(context.Config().GpgDisableSign, flags, "skip-signing") {

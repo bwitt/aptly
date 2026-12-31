@@ -623,3 +623,24 @@ class PublishSwitch17Test(BaseTest):
         super(PublishSwitch17Test, self).check()
 
         self.check_file_contents('public/dists/maverick/Release', 'release', match_prepare=strip_processor)
+
+
+class PublishSwitch18Test(BaseTest):
+    """
+    publish switch: change architectures
+    """
+    fixtureCmds = [
+        "aptly repo create local-repo",
+        "aptly repo add local-repo ${files}/",
+        "aptly snapshot create snap1 from repo local-repo",
+        "aptly publish snapshot -keyring=${files}/aptly.pub -secret-keyring=${files}/aptly.sec -distribution=maverick -architectures=i386 snap1",
+    ]
+    runCmd = "aptly publish switch -keyring=${files}/aptly.pub -secret-keyring=${files}/aptly.sec -architectures=source,i386 maverick snap1"
+    gold_processor = BaseTest.expand_environ
+
+    def check(self):
+        super(PublishSwitch18Test, self).check()
+
+        self.check_exists('public/dists/maverick/main/binary-i386/Packages')
+        self.check_exists('public/dists/maverick/main/source/Sources')
+        self.check_cmd_output("aptly publish show maverick", "publish_show")

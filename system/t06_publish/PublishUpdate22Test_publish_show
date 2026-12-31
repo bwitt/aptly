@@ -1,0 +1,5 @@
+Prefix: .
+Distribution: maverick
+Architectures: i386 source
+Sources:
+  main: local-repo [local]
