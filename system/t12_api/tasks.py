@@ -1,6 +1,32 @@
-from api_lib import APITest
+from api_lib import APITest, TASK_FAILED
 
 from .publish import DefaultSigningOptions
+
+
+class TaskAPITestListClear(APITest):
+    """
+    GET /api/tasks, POST /api/tasks-clear
+    """
+    def check(self):
+        snapshot_name = self.random_name()
+        succeeded = self.post_task("/api/snapshots", json={"Name": snapshot_name})
+        self.check_task(succeeded)
+        # duplicate snapshot name
+        failed = self.post_task("/api/snapshots", json={"Name": snapshot_name})
+        self.check_task_fail(failed)
+
+        resp = self.get("/api/tasks")
+        self.check_equal(resp.status_code, 200)
+        tasks = {task["ID"]: task for task in resp.json()}
+        self.check_subset(succeeded.json(), tasks[succeeded.json()["ID"]])
+        self.check_equal(tasks[failed.json()["ID"]]["State"], TASK_FAILED)
+
+        resp = self.post("/api/tasks-clear")
+        self.check_equal(resp.status_code, 200)
+
+        # finished and failed tasks are removed
+        self.check_equal(self.get("/api/tasks").json(), [])
+        self.check_equal(self.get("/api/tasks/%d" % succeeded.json()["ID"]).status_code, 404)
 
 
 class TaskAPITestParallelTasks(APITest):

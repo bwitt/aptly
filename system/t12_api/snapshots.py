@@ -90,8 +90,8 @@ class SnapshotsAPITestCreateFromRefs(APITest):
         # list snapshots
         resp = self.get("/api/snapshots", params={"sort": "time"})
         self.check_equal(resp.status_code, 200)
-        self.check_equal([s["Name"] for s in resp.json() if s["Name"] in [empty_snapshot_name, snapshot_name]],
-                         [empty_snapshot_name, snapshot_name])
+        self.check_equal([(s["Name"], s["NumPackages"]) for s in resp.json() if s["Name"] in [empty_snapshot_name, snapshot_name]],
+                         [(empty_snapshot_name, 0), (snapshot_name, 1)])
 
 
 class SnapshotsAPITestCreateFromRepo(APITest):

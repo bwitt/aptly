@@ -44,6 +44,28 @@ class FilesAPITestUploadMulti(APITest):
                          ['pyspi_0.6.1-1.3.diff.gz', 'pyspi_0.6.1-1.3.dsc', 'pyspi_0.6.1.orig.tar.gz'])
 
 
+class FilesAPITestPutUpload(APITest):
+    """
+    PUT /files/:dir/:file
+    """
+
+    def check(self):
+        d = self.random_name()
+        files = os.path.join(os.path.dirname(inspect.getsourcefile(BaseTest)), "files")
+
+        for filename in ("pyspi_0.6.1-1.3.dsc", "pyspi_0.6.1-1.3.diff.gz"):
+            with open(os.path.join(files, filename), "rb") as f:
+                content = f.read()
+
+            # second upload overwrites the first one
+            resp = self.put("/api/files/" + d + "/pyspi.dsc", data=content)
+            self.check_equal(resp.status_code, 200)
+            self.check_equal(resp.json(), [d + '/pyspi.dsc'])
+            self.check_equal(self.read_file("upload/" + d + "/pyspi.dsc", mode='b'), content)
+
+        self.check_equal(self.get("/api/files/" + d).json(), ["pyspi.dsc"])
+
+
 class FilesAPITestList(APITest):
     """
     GET /files/

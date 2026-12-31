@@ -109,6 +109,9 @@ class ReposAPITestCreateIndexDelete(APITest):
         resp = self.post_task("/api/repos/" + repo_name + "/file/" + d)
         self.check_task(resp)
 
+        repos = self.get("/api/repos").json()
+        self.check_equal([repo["NumPackages"] for repo in repos if repo["Name"] == repo_name], [1])
+
         task = self.post_task("/api/repos/" + repo_name + "/snapshots", json={"Name": repo_name})
         self.check_task(task)
 
@@ -263,6 +266,44 @@ class ReposAPITestInclude(APITest):
         )
 
         self.check_not_exists("upload/" + d)
+
+
+class ReposAPITestIncludeFile(APITest):
+    """
+    POST /api/repos/:name/include/:dir/:file
+    """
+    def check(self):
+        repo_name = self.random_name()
+
+        self.check_equal(self.post("/api/repos", json={"Name": repo_name}).status_code, 201)
+
+        d = self.random_name()
+        resp = self.upload("/api/files/" + d, "hardlink_0.2.1_amd64.changes",
+                           "hardlink_0.2.1.dsc", "hardlink_0.2.1.tar.gz",
+                           "hardlink_0.2.1_amd64.deb", directory='changes')
+        self.check_equal(resp.status_code, 200)
+
+        # only the named .changes file is processed
+        resp = self.post_task("/api/repos/" + repo_name + "/include/" + d + "/missing.changes",
+                              params={"ignoreSignature": 1})
+        self.check_task(resp)
+        resp = self.get("/api/tasks/" + str(resp.json()['ID']) + "/output")
+        self.check_in(b"Failed files: ", resp.content)
+        self.check_equal(self.get("/api/repos/" + repo_name + "/packages").json(), [])
+
+        resp = self.post_task("/api/repos/" + repo_name + "/include/" + d + "/hardlink_0.2.1_amd64.changes",
+                              params={"ignoreSignature": 1})
+        self.check_task(resp)
+
+        resp = self.get("/api/tasks/" + str(resp.json()['ID']) + "/output")
+        self.check_equal(resp.status_code, 200)
+        self.check_in(b"Added: hardlink_0.2.1_source added, hardlink_0.2.1_amd64 added", resp.content)
+        self.check_equal(
+            sorted(self.get("/api/repos/" + repo_name + "/packages").json()),
+            ['Pamd64 hardlink 0.2.1 daf8fcecbf8210ad', 'Psource hardlink 0.2.1 8f72df429d7166e5']
+        )
+
+        self.check_not_exists("upload/" + d + "/hardlink_0.2.1_amd64.changes")
 
 
 class ReposAPITestShowQuery(APITest):
