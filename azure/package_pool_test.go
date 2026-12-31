@@ -94,6 +94,17 @@ func (s *PackagePoolSuite) TestRemove(c *C) {
 	list, err := s.pool.FilepathList(nil)
 	c.Check(err, IsNil)
 	c.Check(list, DeepEquals, []string{"c7/6b/4bd12fd92e4dfe1b55b18a67a669_b.deb"})
+
+	// the checksums of a removed file stay in the DB, importing it again must still upload it
+	_, err = s.pool.Import(s.debFile, "a.deb", &utils.ChecksumInfo{}, false, s.cs)
+	c.Check(err, IsNil)
+
+	list, err = s.pool.FilepathList(nil)
+	c.Check(err, IsNil)
+	c.Check(list, DeepEquals, []string{
+		"c7/6b/4bd12fd92e4dfe1b55b18a67a669_a.deb",
+		"c7/6b/4bd12fd92e4dfe1b55b18a67a669_b.deb",
+	})
 }
 
 func (s *PackagePoolSuite) TestImportOk(c *C) {

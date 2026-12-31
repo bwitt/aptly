@@ -265,13 +265,20 @@ func (pool *PackagePool) Import(srcPath, basename string, checksums *utils.Check
 	if err != nil {
 		return "", err
 	}
-	targetChecksums, err := pool.ensureChecksums(path, checksumStorage)
+	// db cleanup removes the object but keeps its checksums, so check the object itself
+	_, found, err := pool.headObject(path)
 	if err != nil {
-		return "", err
-	} else if targetChecksums != nil {
-		// target already exists
-		*checksums = *targetChecksums
-		return path, nil
+		return "", errors.Wrapf(err, "error examining %s from %s", path, pool)
+	}
+	if found {
+		targetChecksums, err := pool.ensureChecksums(path, checksumStorage)
+		if err != nil {
+			return "", err
+		} else if targetChecksums != nil {
+			// target already exists
+			*checksums = *targetChecksums
+			return path, nil
+		}
 	}
 
 	source, err := os.Open(srcPath)

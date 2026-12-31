@@ -156,13 +156,20 @@ func (pool *PackagePool) Import(srcPath, basename string, checksums *utils.Check
 	if err != nil {
 		return "", err
 	}
-	targetChecksums, err := pool.ensureChecksums(path, checksumStorage)
-	if err != nil {
+	// db cleanup removes the blob but keeps its checksums, so check the blob itself
+	_, err = pool.Size(path)
+	if err != nil && !isBlobNotFound(err) {
 		return "", err
-	} else if targetChecksums != nil {
-		// target already exists
-		*checksums = *targetChecksums
-		return path, nil
+	}
+	if err == nil {
+		targetChecksums, err := pool.ensureChecksums(path, checksumStorage)
+		if err != nil {
+			return "", err
+		} else if targetChecksums != nil {
+			// target already exists
+			*checksums = *targetChecksums
+			return path, nil
+		}
 	}
 
 	source, err := os.Open(srcPath)
