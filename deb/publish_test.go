@@ -402,6 +402,26 @@ func (s *PublishedRepoSuite) TestPackageUploadError(c *C) {
 		"unable to process packages: upload failed")
 }
 
+func (s *PublishedRepoSuite) TestParsePrefix(c *C) {
+	for _, t := range []struct {
+		param, storage, prefix string
+	}{
+		{"ppa", "", "ppa"},
+		{"/ppa/", "", "ppa"},
+		{":.", "", "."},
+		{":", "", "."},
+		{":releases/qa:1.2", "", "releases/qa:1.2"},
+		{"s3:bucket:", "s3:bucket", "."},
+		{"filesystem:main:ppa/", "filesystem:main", "ppa"},
+		{"releases/qa:1.2", "", "releases/qa:1.2"},
+		{"filesystem:main:releases/qa:1.2", "filesystem:main", "releases/qa:1.2"},
+	} {
+		storage, prefix := ParsePrefix(t.param)
+		c.Check(storage, Equals, t.storage, Commentf("%s", t.param))
+		c.Check(prefix, Equals, t.prefix, Commentf("%s", t.param))
+	}
+}
+
 func (s *PublishedRepoSuite) TestPrefixNormalization(c *C) {
 
 	for _, t := range []struct {

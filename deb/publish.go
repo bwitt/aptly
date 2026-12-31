@@ -306,17 +306,29 @@ func (p *PublishedRepo) Update(collectionFactory *CollectionFactory, _ aptly.Pro
 	return result, nil
 }
 
+// publishedStorageTypes are the <type> part of <type>:<name> published storages
+var publishedStorageTypes = map[string]bool{
+	"filesystem": true, "s3": true, "gcs": true, "swift": true, "azure": true, "jfrog": true,
+}
+
 // ParsePrefix splits [storage:]prefix into components
+//
+// storage is <type>:<name>, the prefix itself may contain colons
 func ParsePrefix(param string) (storage, prefix string) {
-	i := strings.LastIndex(param, ":")
-	if i != -1 {
-		storage = param[:i]
-		prefix = param[i+1:]
-		if prefix == "" {
-			prefix = "."
-		}
-	} else {
+	parts := strings.SplitN(param, ":", 3)
+	switch {
+	case len(parts) == 3 && publishedStorageTypes[parts[0]]:
+		storage, prefix = parts[0]+":"+parts[1], parts[2]
+	case len(parts) == 2 && publishedStorageTypes[parts[0]]:
+		storage, prefix = parts[0], parts[1]
+	case len(parts) > 1 && parts[0] == "":
+		// :<prefix> is the default storage
+		prefix = param[1:]
+	default:
 		prefix = param
+	}
+	if param != "" && prefix == "" {
+		prefix = "."
 	}
 	prefix = strings.TrimPrefix(strings.TrimSuffix(prefix, "/"), "/")
 	return
