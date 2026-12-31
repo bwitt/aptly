@@ -48,7 +48,37 @@ Example:
 }
 
 func checkIntegrity() error {
-	return context.NewCollectionFactory().LocalRepoCollection().ForEach(checkRepo)
+	collectionFactory := context.NewCollectionFactory()
+
+	if err := collectionFactory.LocalRepoCollection().ForEach(checkRepo); err != nil {
+		return err
+	}
+	if err := collectionFactory.RemoteRepoCollection().ForEach(checkMirror); err != nil {
+		return err
+	}
+	if err := collectionFactory.SnapshotCollection().ForEach(checkSnapshot); err != nil {
+		return err
+	}
+	return collectionFactory.PublishedRepoCollection().ForEach(checkPublishedRepo)
+}
+
+// removeDangling returns reflist without references to missing packages
+func removeDangling(reflist *deb.SplitRefList, packageCollection *deb.PackageCollection) (*deb.SplitRefList, bool, error) {
+	dangling, err := deb.FindDanglingReferences(reflist, packageCollection)
+	if err != nil {
+		return nil, false, fmt.Errorf("find dangling references: %w", err)
+	}
+
+	if dangling.Len() == 0 {
+		return reflist, false, nil
+	}
+
+	_ = dangling.ForEach(func(ref []byte) error {
+		context.Progress().Printf("Removing dangling database reference %q\n", ref)
+		return nil
+	})
+
+	return reflist.Subtract(dangling), true, nil
 }
 
 func checkRepo(repo *deb.LocalRepo) error {
@@ -60,21 +90,92 @@ func checkRepo(repo *deb.LocalRepo) error {
 		return fmt.Errorf("load complete repo %q: %s", repo.Name, err)
 	}
 
-	dangling, err := deb.FindDanglingReferences(repo.RefList(), collectionFactory.PackageCollection())
-	if err != nil {
-		return fmt.Errorf("find dangling references: %w", err)
+	reflist, changed, err := removeDangling(repo.RefList(), collectionFactory.PackageCollection())
+	if err != nil || !changed {
+		return err
 	}
 
-	if dangling.Len() > 0 {
-		_ = dangling.ForEach(func(ref []byte) error {
-			context.Progress().Printf("Removing dangling database reference %q\n", ref)
-			return nil
-		})
+	repo.UpdateRefList(reflist)
+	if err = repos.Update(repo, collectionFactory.RefListCollection()); err != nil {
+		return fmt.Errorf("update repo: %w", err)
+	}
 
-		repo.UpdateRefList(repo.RefList().Subtract(dangling))
+	return nil
+}
 
-		if err = repos.Update(repo, collectionFactory.RefListCollection()); err != nil {
-			return fmt.Errorf("update repo: %w", err)
+func checkMirror(repo *deb.RemoteRepo) error {
+	collectionFactory := context.NewCollectionFactory()
+	repos := collectionFactory.RemoteRepoCollection()
+
+	err := repos.LoadComplete(repo, collectionFactory.RefListCollection())
+	if err != nil {
+		return fmt.Errorf("load complete mirror %q: %s", repo.Name, err)
+	}
+
+	reflist, changed, err := removeDangling(repo.RefList(), collectionFactory.PackageCollection())
+	if err != nil || !changed {
+		return err
+	}
+
+	repo.UpdateRefList(reflist)
+	if err = repos.Update(repo, collectionFactory.RefListCollection()); err != nil {
+		return fmt.Errorf("update mirror: %w", err)
+	}
+
+	return nil
+}
+
+func checkSnapshot(snapshot *deb.Snapshot) error {
+	collectionFactory := context.NewCollectionFactory()
+	snapshots := collectionFactory.SnapshotCollection()
+
+	err := snapshots.LoadComplete(snapshot, collectionFactory.RefListCollection())
+	if err != nil {
+		return fmt.Errorf("load complete snapshot %q: %s", snapshot.Name, err)
+	}
+
+	reflist, changed, err := removeDangling(snapshot.RefList(), collectionFactory.PackageCollection())
+	if err != nil || !changed {
+		return err
+	}
+
+	snapshot.UpdateRefList(reflist)
+	if err = snapshots.Update(snapshot, collectionFactory.RefListCollection()); err != nil {
+		return fmt.Errorf("update snapshot: %w", err)
+	}
+
+	return nil
+}
+
+func checkPublishedRepo(published *deb.PublishedRepo) error {
+	// published snapshots and mirrors use the reflists checked above
+	if published.SourceKind != deb.SourceLocalRepo {
+		return nil
+	}
+
+	collectionFactory := context.NewCollectionFactory()
+	publishedRepos := collectionFactory.PublishedRepoCollection()
+
+	err := publishedRepos.LoadComplete(published, collectionFactory)
+	if err != nil {
+		return fmt.Errorf("load complete published repo %s: %s", published, err)
+	}
+
+	updated := false
+	for _, component := range published.Components() {
+		reflist, changed, err := removeDangling(published.RefList(component), collectionFactory.PackageCollection())
+		if err != nil {
+			return err
+		}
+		if changed {
+			published.UpdateRefList(component, reflist)
+			updated = true
+		}
+	}
+
+	if updated {
+		if err = publishedRepos.Update(published, collectionFactory.RefListCollection()); err != nil {
+			return fmt.Errorf("update published repo: %w", err)
 		}
 	}
 

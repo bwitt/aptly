@@ -666,6 +666,16 @@ func (p *PublishedRepo) RefList(component string) *SplitRefList {
 	panic("unknown source")
 }
 
+// UpdateRefList changes package list for a component of a published local repository
+func (p *PublishedRepo) UpdateRefList(component string, reflist *SplitRefList) {
+	if p.SourceKind != SourceLocalRepo {
+		panic("not local repo publish")
+	}
+	item := p.sourceItems[component]
+	item.packageRefs = reflist
+	p.sourceItems[component] = item
+}
+
 // Components returns sorted list of published repo components
 func (p *PublishedRepo) Components() []string {
 	result := make([]string, 0, len(p.Sources))

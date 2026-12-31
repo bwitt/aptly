@@ -140,6 +140,11 @@ func (s *Snapshot) RefList() *SplitRefList {
 	return s.packageRefs
 }
 
+// UpdateRefList changes package list for snapshot
+func (s *Snapshot) UpdateRefList(sl *SplitRefList) {
+	s.packageRefs = sl
+}
+
 // Key is a unique id in DB
 func (s *Snapshot) Key() []byte {
 	return []byte("S" + s.UUID)

@@ -1,4 +1,5 @@
 import os
+import re
 
 from lib import BaseTest
 
@@ -48,4 +49,33 @@ class RecoverDB3Test(BaseTest):
 
     def check(self):
         self.check_output()
+        self.check_cmd_output("aptly db cleanup", "cleanup")
+
+
+class RecoverDB4Test(BaseTest):
+    """
+    recover db: dangling reference in snapshot and published repo
+    """
+    fixtureDB = True
+    fixtureCmds = [
+        "aptly repo create db4test",
+        "aptly repo add db4test changes/hardlink_0.2.1_amd64.deb",
+        "aptly snapshot create db4snap from repo db4test",
+        "aptly publish repo -skip-signing -distribution=db4repo db4test",
+        "aptly publish snapshot -skip-signing -distribution=db4snap db4snap",
+    ]
+
+    runCmd = "aptly db recover"
+
+    def prepare(self):
+        super(RecoverDB4Test, self).prepare()
+
+        self.run_cmd(["go", "run", "files/corruptdb.go",
+                      "-db", os.path.join(os.environ["HOME"], self.aptlyDir, "db"),
+                      "-prefix", "Pamd64 hardlink 0.2.1"])
+
+    def check(self):
+        self.check_output()
+        self.check_cmd_output("aptly snapshot show db4snap", "snapshot_show",
+                              match_prepare=lambda s: re.sub(r"Created At: [0-9:A-Za-z -]+\n", "", s))
         self.check_cmd_output("aptly db cleanup", "cleanup")

@@ -1,0 +1,5 @@
+Name: db4snap
+Description: Snapshot from local repo [db4test]
+Number of packages: 0
+Sources:
+  db4test [local]

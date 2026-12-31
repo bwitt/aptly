@@ -185,6 +185,11 @@ func (repo *RemoteRepo) RefList() *SplitRefList {
 	return repo.packageRefs
 }
 
+// UpdateRefList changes package list for repo
+func (repo *RemoteRepo) UpdateRefList(sl *SplitRefList) {
+	repo.packageRefs = sl
+}
+
 // PackageList returns package list for repo
 func (repo *RemoteRepo) PackageList() *PackageList {
 	return repo.packageList
