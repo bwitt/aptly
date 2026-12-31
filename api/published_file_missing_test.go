@@ -258,6 +258,30 @@ func (s *PublishedFileMissingSuite) TestPublishedFileGoMissing(c *C) {
 		"Published file should exist at %s when package is in metadata", expectedPath))
 }
 
+// TestGpgDisableSignConfig verifies that gpgDisableSign from the config
+// disables signing for API publishes without an explicit Signing.Skip.
+func (s *PublishedFileMissingSuite) TestGpgDisableSignConfig(c *C) {
+	repoName := "unsigned-repo"
+	createBody, _ := json.Marshal(gin.H{
+		"Name":                repoName,
+		"DefaultDistribution": "bullseye",
+		"DefaultComponent":    "main",
+	})
+	resp := s.httpRequest(c, "POST", "/api/repos", createBody)
+	c.Assert(resp.Code, Equals, 201, Commentf("Failed to create repo: %s", resp.Body.String()))
+
+	publishBody, _ := json.Marshal(gin.H{
+		"SourceKind":    "local",
+		"Distribution":  "bullseye",
+		"Architectures": []string{"amd64"},
+		"Sources": []gin.H{
+			{"Component": "main", "Name": repoName},
+		},
+	})
+	resp = s.httpRequest(c, "POST", "/api/publish/unsigned", publishBody)
+	c.Assert(resp.Code, Equals, 201, Commentf("Failed to publish: %s", resp.Body.String()))
+}
+
 // TestConcurrentPublishRace tries to trigger the race with concurrent publishes
 func (s *PublishedFileMissingSuite) TestConcurrentPublishRace(c *C) {
 	c.Log("=== Testing concurrent publish race condition ===")
