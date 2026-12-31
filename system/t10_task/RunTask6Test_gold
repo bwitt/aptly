@@ -1,0 +1,29 @@
+1) [Running]: snapshot verify -architectures=i386 snap1
+
+Begin command output: ----------------------------
+Loading packages...
+Verifying...
+Missing dependencies (3):
+  kbdcontrol [i386]
+  samba4 (>= 4.0.0~) [i386]
+  vidcontrol [i386]
+
+End command output: ------------------------------
+2) [Running]: snapshot verify snap1
+
+Begin command output: ----------------------------
+Loading packages...
+Verifying...
+Missing dependencies (10):
+  fenix [amd64]
+  fenix-plugins-system [amd64]
+  ia32-libs-gtk-i386 [amd64]
+  ia32-libs-i386 [amd64]
+  kbdcontrol [amd64]
+  mozart (>= 1.4.0) [amd64]
+  samba4 (>= 4.0.0~) [amd64]
+  scsh-0.6 (>= 0.6.6) [amd64]
+  scsh-0.6 [amd64]
+  vidcontrol [amd64]
+
+End command output: ------------------------------

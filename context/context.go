@@ -42,7 +42,9 @@ type AptlyContext struct {
 	gocontext.Context
 
 	flags, globalFlags *flag.FlagSet
-	configLoaded       bool
+	// flags of the aptly invocation, global flags for nested commands (aptly task run)
+	rootFlags    *flag.FlagSet
+	configLoaded bool
 
 	progress          aptly.Progress
 	downloader        aptly.Downloader
@@ -618,7 +620,20 @@ func (context *AptlyContext) UpdateFlags(flags *flag.FlagSet) {
 	context.Lock()
 	defer context.Unlock()
 
+	if flags != context.rootFlags {
+		// nested command (aptly task run): inherit global flags of the aptly invocation
+		// unless the command sets them
+		context.rootFlags.Visit(func(f *flag.Flag) {
+			if flags.Lookup(f.Name) != nil && !flags.IsSet(f.Name) {
+				_ = flags.Set(f.Name, f.Value.String())
+			}
+		})
+	}
+
 	context.flags = flags
+	context.globalFlags = flags
+	context.dependencyOptions = -1
+	context.architecturesList = nil
 }
 
 // Flags returns current command flags
@@ -721,6 +736,7 @@ func NewContext(flags *flag.FlagSet) (*AptlyContext, error) {
 	context := &AptlyContext{
 		flags:             flags,
 		globalFlags:       flags,
+		rootFlags:         flags,
 		dependencyOptions: -1,
 		Context:           gocontext.TODO(),
 		publishedStorages: map[string]aptly.PublishedStorage{},

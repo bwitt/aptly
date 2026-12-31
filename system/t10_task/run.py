@@ -38,3 +38,12 @@ class RunTask5Test(BaseTest):
     """
     expectedCode = 1
     runCmd = "aptly task run -filename=not_found"
+
+
+class RunTask6Test(BaseTest):
+    """
+    task run: global flags of commands override the ones of task run
+    """
+    fixtureDB = True
+    fixtureCmds = ["aptly snapshot create snap1 from mirror wheezy-main"]
+    runCmd = "aptly -architectures=amd64 task run -- snapshot verify -architectures=i386 snap1, snapshot verify snap1"

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/aptly-dev/aptly/deb"
 	"github.com/aptly-dev/aptly/files"
 	"github.com/aptly-dev/aptly/utils"
 	"github.com/smira/flag"
@@ -179,4 +180,38 @@ packagepool_storage:
 	if isFilesPool {
 		t.Fatalf("expected jfrog package pool, got files package pool (%T)", pool)
 	}
+}
+
+func (s *AptlyContextSuite) TestUpdateFlagsNestedCommand(c *C) {
+	newFlags := func() *flag.FlagSet {
+		flags := flag.NewFlagSet("fakeFlags", flag.ContinueOnError)
+		flags.String("config", "", "")
+		flags.String("architectures", "", "")
+		flags.Bool("dep-follow-recommends", false, "")
+		return flags
+	}
+
+	prevConfig := utils.Config
+	defer func() { utils.Config = prevConfig }()
+	utils.Config.Architectures = []string{"i386"}
+
+	root := newFlags()
+	c.Assert(root.Parse([]string{"-dep-follow-recommends"}, true), IsNil)
+	context, err := NewContext(root)
+	c.Assert(err, IsNil)
+	context.configLoaded = true
+
+	c.Check(context.ArchitecturesList(), DeepEquals, []string{"i386"})
+
+	// aptly task run: flags of the nested command apply
+	nested := newFlags()
+	c.Assert(nested.Parse([]string{"-architectures=amd64"}, true), IsNil)
+	context.UpdateFlags(nested)
+	c.Check(context.ArchitecturesList(), DeepEquals, []string{"amd64"})
+	c.Check(context.DependencyOptions()&deb.DepFollowRecommends, Equals, deb.DepFollowRecommends)
+
+	// and don't leak into the next command
+	context.UpdateFlags(newFlags())
+	c.Check(context.ArchitecturesList(), DeepEquals, []string{"i386"})
+	c.Check(context.DependencyOptions()&deb.DepFollowRecommends, Equals, deb.DepFollowRecommends)
 }
