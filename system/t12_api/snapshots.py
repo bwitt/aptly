@@ -167,6 +167,16 @@ class SnapshotsAPITestCreateUpdate(APITest):
                                                                           'Description': 'New description'})
         self.check_task_fail(task)
 
+        # omitted description is kept
+        task = self.put_task("/api/snapshots/" + new_snapshot_name, json={})
+        self.check_task(task)
+        self.check_equal(self.get("/api/snapshots/" + new_snapshot_name).json()['Description'], "New description")
+
+        # empty description clears it
+        task = self.put_task("/api/snapshots/" + new_snapshot_name, json={'Description': ''})
+        self.check_task(task)
+        self.check_equal(self.get("/api/snapshots/" + new_snapshot_name).json()['Description'], "")
+
         # missing snapshot
         resp = self.put("/api/snapshots/" + snapshot_name, json={})
         self.check_equal(resp.status_code, 404)

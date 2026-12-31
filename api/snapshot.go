@@ -335,7 +335,7 @@ type snapshotsUpdateParams struct {
 	// Change Name of snapshot
 	Name string `       json:"Name"  example:"snap2"`
 	// Change Description of snapshot
-	Description string `json:"Description"`
+	Description *string `json:"Description"`
 }
 
 // @Summary Update Snapshot
@@ -409,8 +409,8 @@ func apiSnapshotsUpdate(c *gin.Context) {
 			snapshot.Name = b.Name
 		}
 
-		if b.Description != "" {
-			snapshot.Description = b.Description
+		if b.Description != nil {
+			snapshot.Description = *b.Description
 		}
 
 		err = taskCollection.Update(snapshot, taskRefListCollection)
