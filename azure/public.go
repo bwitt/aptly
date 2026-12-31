@@ -85,6 +85,7 @@ func (storage *PublishedStorage) RemoveDirs(path string, _ aptly.Progress) error
 	if err != nil {
 		return err
 	}
+	defer storage.invalidatePathCache()
 
 	for _, filename := range filelist {
 		blob := filepath.Join(path, filename)
@@ -101,10 +102,18 @@ func (storage *PublishedStorage) RemoveDirs(path string, _ aptly.Progress) error
 func (storage *PublishedStorage) Remove(path string) error {
 	path = storage.az.blobPath(path)
 	_, err := storage.az.client.DeleteBlob(context.Background(), storage.az.container, path, nil)
+	storage.invalidatePathCache()
 	if err != nil {
 		err = errors.Wrap(err, fmt.Sprintf("error deleting %s from %s: %s", path, storage, err))
 	}
 	return err
+}
+
+// invalidatePathCache drops the cached listings used by LinkFromPool, as files were removed
+func (storage *PublishedStorage) invalidatePathCache() {
+	storage.pathCacheMutex.Lock()
+	storage.pathCache = nil
+	storage.pathCacheMutex.Unlock()
 }
 
 // LinkFromPool links package file from pool to dist's pool location
