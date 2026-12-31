@@ -673,3 +673,31 @@ func (files *indexFiles) RenameFiles() error {
 
 	return pool.Wait()
 }
+
+// RemoveSkippedFiles removes Contents and bz2 indexes left by an earlier publish
+// which are no longer generated because of skipContents or skipBz2
+func (files *indexFiles) RemoveSkippedFiles(skipContents, skipBz2 bool) error {
+	if !skipContents && !skipBz2 {
+		return nil
+	}
+
+	existing, err := files.publishedStorage.Filelist(files.basePath)
+	if err != nil {
+		return fmt.Errorf("unable to list index files: %s", err)
+	}
+
+	for _, relPath := range existing {
+		name := filepath.Base(relPath)
+		if !(skipContents && strings.HasPrefix(name, "Contents-")) && !(skipBz2 && strings.HasSuffix(name, ".bz2")) {
+			continue
+		}
+		if _, generated := files.generatedFiles[relPath]; generated {
+			continue
+		}
+		if err = files.publishedStorage.Remove(filepath.Join(files.basePath, relPath)); err != nil {
+			return fmt.Errorf("unable to remove index file: %s", err)
+		}
+	}
+
+	return nil
+}

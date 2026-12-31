@@ -1509,7 +1509,11 @@ func (p *PublishedRepo) Publish(packagePool aptly.PackagePool, publishedStorageP
 	}
 
 	err = indexes.RenameFiles()
-	return err
+	if err != nil {
+		return err
+	}
+
+	return indexes.RemoveSkippedFiles(p.SkipContents, p.SkipBz2)
 }
 
 // RemoveFiles removes files that were created by Publish
