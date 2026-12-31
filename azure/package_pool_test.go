@@ -165,8 +165,16 @@ func (s *PackagePoolSuite) TestVerify(c *C) {
 	c.Check(err, IsNil)
 	c.Check(exists, Equals, false)
 
+	// file doesn't exist yet, with checksums to find its pool path (as in mirror update)
+	checksum, err := utils.ChecksumsForFile(s.debFile, nil)
+	c.Assert(err, IsNil)
+	ppath, exists, err = s.pool.Verify("", filepath.Base(s.debFile), &checksum, s.cs)
+	c.Check(ppath, Equals, "")
+	c.Check(err, IsNil)
+	c.Check(exists, Equals, false)
+
 	// import file
-	checksum := utils.ChecksumInfo{}
+	checksum = utils.ChecksumInfo{}
 	path, err := s.pool.Import(s.debFile, filepath.Base(s.debFile), &checksum, false, s.cs)
 	c.Check(err, IsNil)
 	c.Check(path, Equals, "c7/6b/4bd12fd92e4dfe1b55b18a67a669_libboost-program-options-dev_1.49.0.1_i386.deb")

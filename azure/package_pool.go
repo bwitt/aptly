@@ -208,6 +208,9 @@ func (pool *PackagePool) Verify(poolPath, basename string, checksums *utils.Chec
 
 	size, err := pool.Size(poolPath)
 	if err != nil {
+		if isBlobNotFound(err) {
+			return "", false, nil
+		}
 		return "", false, err
 	} else if size != checksums.Size {
 		return "", false, nil
