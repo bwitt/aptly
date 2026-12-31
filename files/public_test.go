@@ -8,8 +8,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/aptly-dev/aptly/aptly"
 	"github.com/aptly-dev/aptly/utils"
@@ -542,6 +544,44 @@ func (s *PublishedStorageSuite) TestRemoveAllFastAsyncFallsBackWhenRmIsMissing(c
 	c.Assert(removeAllFastAsync(path), IsNil)
 	_, err := os.Stat(path)
 	c.Check(os.IsNotExist(err), Equals, true)
+}
+
+// zombieChildren counts the zombie child processes of the test process
+func zombieChildren(c *C) int {
+	entries, err := os.ReadDir("/proc")
+	c.Assert(err, IsNil)
+
+	zombies := 0
+	for _, entry := range entries {
+		stat, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid ...
+		fields := strings.Fields(string(stat[bytes.LastIndexByte(stat, ')')+1:]))
+		if len(fields) > 1 && fields[0] == "Z" && fields[1] == strconv.Itoa(os.Getpid()) {
+			zombies++
+		}
+	}
+	return zombies
+}
+
+func (s *PublishedStorageSuite) TestRemoveAllFastAsyncReapsRm(c *C) {
+	path := filepath.Join(c.MkDir(), "remove-me")
+	c.Assert(os.MkdirAll(path, 0777), IsNil)
+
+	c.Assert(removeAllFastAsync(path), IsNil)
+
+	// wait for rm to finish, then for it to be reaped
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(path); os.IsNotExist(err) && zombieChildren(c) == 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_, err := os.Stat(path)
+	c.Check(os.IsNotExist(err), Equals, true)
+	c.Check(zombieChildren(c), Equals, 0)
 }
 
 func (s *PublishedStorageSuite) TestRemoveAllFastAsyncReportsRmStartError(c *C) {

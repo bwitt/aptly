@@ -311,9 +311,8 @@ func removeAllFastAsync(path string) error {
 		}
 		return fmt.Errorf("unable to start async rm -rf: %w", err)
 	}
-	if err := cmd.Process.Release(); err != nil {
-		return err
-	}
+	// reap rm once it exits, a released process stays a zombie as long as aptly runs
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
