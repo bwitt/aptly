@@ -39,7 +39,7 @@ if [ -z "$action" ]; then
     exit 1
 fi
 
-if [ "action" = "ci" ] && [ -z "$dist" ]; then
+if [ "$action" = "ci" ] && [ -z "$dist" ]; then
     usage
     exit 1
 fi
