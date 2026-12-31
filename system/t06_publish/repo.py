@@ -1129,3 +1129,79 @@ class PublishRepo40Test(BaseTest):
                          'main dep11 payload')
         self.check_equal(self.read_file('public/dists/maverick/contrib/dep11/Components-amd64.yml'),
                          'contrib dep11 payload')
+
+
+class PublishRepo41Test(BaseTest):
+    """
+    publish repo: -acquire-by-hash limited to acquireByHashAlgorithms
+    """
+    fixtureCmds = [
+        "aptly repo create local-repo",
+        "aptly repo add local-repo ${files}",
+    ]
+    runCmd = "aptly publish repo -acquire-by-hash -keyring=${files}/aptly.pub -secret-keyring=${files}/aptly.sec -distribution=maverick local-repo"
+    gold_processor = BaseTest.expand_environ
+    configOverride = {"acquireByHashAlgorithms": ["SHA256"]}
+
+    def check(self):
+        super(PublishRepo41Test, self).check()
+
+        for index_dir in ('binary-i386', 'source'):
+            by_hash = 'public/dists/maverick/main/%s/by-hash' % index_dir
+            self.check_exists(by_hash + '/SHA256')
+            for algo in ('MD5Sum', 'SHA1', 'SHA512'):
+                self.check_not_exists(by_hash + '/' + algo)
+
+        packages_sha256 = hashlib.sha256(self.read_file('public/dists/maverick/main/binary-i386/Packages', mode='b')).hexdigest()
+        self.check_exists('public/dists/maverick/main/binary-i386/by-hash/SHA256/' + packages_sha256)
+
+
+class PublishRepo42Test(BaseTest):
+    """
+    publish repo: custom suite and codename
+    """
+    fixtureCmds = [
+        "aptly repo create local-repo",
+        "aptly repo add local-repo ${files}",
+    ]
+    runCmd = "aptly publish repo -keyring=${files}/aptly.pub -secret-keyring=${files}/aptly.sec -distribution=maverick -suite=stable -codename=meerkat local-repo"
+    gold_processor = BaseTest.expand_environ
+
+    def check(self):
+        super(PublishRepo42Test, self).check()
+
+        # verify contents except of sums
+        self.check_file_contents(
+            'public/dists/maverick/Release', 'release', match_prepare=strip_processor)
+
+
+class PublishRepo43Test(BaseTest):
+    """
+    publish repo: sign with -passphrase-file (internal PGP implementation)
+    """
+    fixtureCmds = [
+        "aptly repo create local-repo",
+        "aptly repo add local-repo ${files}",
+    ]
+    runCmd = "aptly publish repo -keyring=${files}/aptly_passphrase.pub -secret-keyring=${files}/aptly_passphrase.sec -passphrase-file=${aptlyroot}/passphrase -distribution=maverick local-repo"
+    gold_processor = BaseTest.expand_environ
+    configOverride = {"gpgProvider": "internal"}
+
+    def prepare_fixture(self):
+        super(PublishRepo43Test, self).prepare_fixture()
+
+        self.write_file('passphrase', 'verysecret\n')
+
+    def outputMatchPrepare(self, s):
+        return re.sub(r' \d{4}-\d{2}-\d{2}', '', self.ensure_utf8(s))
+
+    def check(self):
+        super(PublishRepo43Test, self).check()
+
+        # verify signatures
+        self.run_cmd([self.gpgFinder.gpg, "--no-auto-check-trustdb", "--keyring", os.path.join(os.path.dirname(inspect.getsourcefile(BaseTest)), "files", "aptly_passphrase.pub"),
+                      "--verify", os.path.join(os.environ["HOME"], ".aptly", 'public/dists/maverick/InRelease')])
+        self.run_cmd([self.gpgFinder.gpg, "--no-auto-check-trustdb",  "--keyring", os.path.join(os.path.dirname(inspect.getsourcefile(BaseTest)), "files", "aptly_passphrase.pub"),
+                      "--verify", os.path.join(
+                          os.environ["HOME"], ".aptly", 'public/dists/maverick/Release.gpg'),
+                      os.path.join(os.environ["HOME"], ".aptly", 'public/dists/maverick/Release')])
