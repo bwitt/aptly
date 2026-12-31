@@ -111,6 +111,11 @@ func Router(c *ctx.AptlyContext) http.Handler {
 	}
 
 	api := router.Group("/api")
+
+	// registered before the -no-lock middleware, as they don't use the database
+	api.GET("/version", apiVersion)
+	api.GET("/storage", apiDiskFree)
+
 	if context.Flags().Lookup("no-lock").Value.Get().(bool) {
 		// We use a goroutine to count the number of
 		// concurrent requests. When no more requests are
@@ -149,9 +154,6 @@ func Router(c *ctx.AptlyContext) http.Handler {
 			api.GET("/metrics", metricsHandler)
 			api.HEAD("/metrics", metricsHandler)
 		}
-		api.GET("/version", apiVersion)
-		api.GET("/storage", apiDiskFree)
-
 		isReady := &atomic.Value{}
 		isReady.Store(false)
 		defer isReady.Store(true)
